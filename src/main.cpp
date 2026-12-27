@@ -980,7 +980,7 @@ class $modify(BufPlayLayer, PlayLayer) {
     }
 
     bool init(GJGameLevel* level, bool useReplay, bool ) {
-        if (!PlayLayer::init(level, useReplay, ))) {
+        if (!PlayLayer::init(level, useReplay)) {
             return false;
         }
         dropGhosts();
