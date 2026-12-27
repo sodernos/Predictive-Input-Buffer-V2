@@ -979,7 +979,7 @@ class $modify(BufPlayLayer, PlayLayer) {
         PlayLayer::destroyPlayer(player, object);
     }
 
-    bool init(GJGameLevel* level, bool useReplay, bool )) {
+    bool init(GJGameLevel* level, bool useReplay, bool ) {
         if (!PlayLayer::init(level, useReplay, ))) {
             return false;
         }
