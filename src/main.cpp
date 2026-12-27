@@ -979,8 +979,8 @@ class $modify(BufPlayLayer, PlayLayer) {
         PlayLayer::destroyPlayer(player, object);
     }
 
-    bool init(GJGameLevel* level, bool useReplay, bool dontCreateObjects) {
-        if (!PlayLayer::init(level, useReplay, dontCreateObjects)) {
+    bool init(GJGameLevel* level, bool useReplay, bool )) {
+        if (!PlayLayer::init(level, useReplay, ))) {
             return false;
         }
         dropGhosts();
