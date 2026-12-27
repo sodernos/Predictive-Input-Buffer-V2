@@ -1,4 +1,4 @@
-// Predictive Input Buffer (Sodernos) - v1.0.0 pour Geode (GD 2.2081)
+// Predictive Input Buffer (Sodernos) - v1.5.0 pour Geode (GD 2.2081)
 //
 // Quand tu cliques (ou relaches en wave / robot), un joueur "fantome" invisible
 // simule ton clic en avance. Si cliquer maintenant te tuerait mais qu'un clic
@@ -9,8 +9,9 @@
 // - Repetition : si tu maintiens le clic, il est re-declenche sur chaque nouvel orbe.
 // - Apres une mort / un restart, le clic est toujours relache : plus de clic
 //   "tenu tout seul" sur la tentative suivante.
-// - Console live : en-tete, changements de fenetre et SAVED uniquement. Le reste
-//   va dans le journal Geode (geode/logs).
+// - Panneau : la touche (F4 par defaut, reglable dans les settings du mod) ouvre
+//   une fenetre avec le delai actuel, le dernier SAVED et un bouton Next.
+//   Les evenements vont dans le journal Geode (geode/logs).
 //
 // Le moteur de prediction (fantome) reprend celui de Predictive Input Buffer v2.
 //
@@ -23,6 +24,8 @@
 //   donc plus de decalage avec Click Between Frames.
 
 #include <Geode/Geode.hpp>
+#include <Geode/binding/ButtonSprite.hpp>
+#include <Geode/ui/Popup.hpp>
 #include <Geode/modify/EffectGameObject.hpp>
 #include <Geode/modify/GJBaseGameLayer.hpp>
 #include <Geode/modify/GameObject.hpp>
@@ -147,28 +150,19 @@ namespace {
         std::vector<ObjSnapshot> snapshots;
     } buf;
 
-    // ---------------------------------------------------------------- console
+    // ------------------------------------------------------------ logging
 
-    HANDLE g_console = INVALID_HANDLE_VALUE;
+    std::string lastEvent = "";  // last SAVED / WINDOW line, shown in the panel
 
-    void consoleLine(std::string const& text) {
-        if (g_console == INVALID_HANDLE_VALUE) {
-            return;
-        }
-        std::string out = text + "\r\n";
-        DWORD written = 0;
-        WriteConsoleA(g_console, out.c_str(), static_cast<DWORD>(out.size()), &written, nullptr);
-    }
-
-    // Console + Geode log: header, WINDOW and SAVED only.
+    // WINDOW and SAVED: Geode log + the panel's "last event" line.
     template <class... Args>
     void say(fmt::format_string<Args...> f, Args&&... args) {
         auto msg = fmt::format(f, std::forward<Args>(args)...);
         log::info("{}", msg);
-        consoleLine(msg);
+        lastEvent = msg;
     }
 
-    // Geode log only (keeps the console clean).
+    // Geode log only.
     template <class... Args>
     void note(fmt::format_string<Args...> f, Args&&... args) {
         log::info("{}", fmt::format(f, std::forward<Args>(args)...));
@@ -849,58 +843,118 @@ namespace {
     }
 }
 
-$on_mod(Loaded) {
-    readSettings();
-    if (!Mod::get()->getSettingValue<bool>("console")) {
-        return;
-    }
+// ----------------------------------------------------------- panel (popup)
 
-    // No freopen on stdout (Geode reads stdout through a pipe): write straight
-    // to the console with WriteConsole.
-    BOOL allocated = AllocConsole();
-    HANDLE h = CreateFileA("CONOUT$", GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0, nullptr);
-    if (h == INVALID_HANDLE_VALUE) {
-        log::warn("Predictive Input Buffer: could not open a console");
-        return;
-    }
-    g_console = h;
+// Panel opened by the "cycle-key" keybind (F4 by default). It shows the max
+// delay, the last SAVED and a Next button that cycles the delay.
+class BufferPanel : public Popup {
+public:
+    static inline BufferPanel* s_open = nullptr;
 
-    if (allocated) {
-        SetConsoleTitleA("Predictive Input Buffer - Live Console");
-    }
-    if (HWND hwnd = GetConsoleWindow()) {
-        // Closing this window would close the game: grey out the X.
-        if (HMENU menu = GetSystemMenu(hwnd, FALSE)) {
-            EnableMenuItem(menu, SC_CLOSE, MF_BYCOMMAND | MF_GRAYED);
+    CCLabelBMFont* m_delayLabel = nullptr;
+    CCLabelBMFont* m_lastLabel = nullptr;
+    CCLabelBMFont* m_eventLabel = nullptr;
+
+    static BufferPanel* create() {
+        auto ret = new BufferPanel();
+        if (ret->init()) {
+            ret->autorelease();
+            return ret;
         }
-        SetWindowPos(hwnd, HWND_TOPMOST, 40, 40, 900, 420, SWP_SHOWWINDOW | SWP_NOACTIVATE);
+        delete ret;
+        return nullptr;
     }
 
-    consoleLine("=== Predictive Input Buffer - Mod made by Sodernos ===");
-    consoleLine("");
-    consoleLine("KEYS AND SETTINGS");
-    consoleLine("  F4: max delay 1 -> 2 -> 4 -> 8 -> 16 ticks -> CUSTOM -> OFF -> 1 ...");
-    consoleLine("  CUSTOM uses 'Custom max delay (ticks)' from the mod settings.");
-    consoleLine("  Key, orbs, console: Geode > Mods > Predictive Input Buffer > settings.");
-    consoleLine("  Hold the click: every new orb you touch gets clicked.");
-    consoleLine("  CPS limit (settings): buffer pauses while you click at or above it.");
-    consoleLine("  After a death, the click is always released.");
-    consoleLine("");
-    consoleLine("TICKS");
-    consoleLine("  1 tick = 1/240 s = 4.2 ms (1 frame at 240 fps, 1/4 frame at 60 fps).");
-    consoleLine("  Your fps doesn't change it: GD physics runs at 240 ticks per second.");
-    consoleLine("");
-    consoleLine(fmt::format("Current max delay: {}", windowText()));
-    consoleLine("------------------------------------------------------------------");
-    log::info("Mod made by Sodernos");
-    note("loaded v1.4.1, window {}", windowText());
+    bool init() {
+        if (!Popup::init(340.f, 230.f)) {
+            return false;
+        }
+        this->setTitle("Predictive Input Buffer");
+
+        m_delayLabel = CCLabelBMFont::create("", "bigFont.fnt");
+        m_delayLabel->setScale(.5f);
+        m_mainLayer->addChildAtPosition(m_delayLabel, Anchor::Center, ccp(0, 62));
+
+        m_lastLabel = CCLabelBMFont::create("", "chatFont.fnt");
+        m_lastLabel->setScale(.85f);
+        m_mainLayer->addChildAtPosition(m_lastLabel, Anchor::Center, ccp(0, 30));
+
+        m_eventLabel = CCLabelBMFont::create("", "chatFont.fnt");
+        m_eventLabel->setScale(.7f);
+        m_eventLabel->setColor({ 255, 220, 120 });
+        m_mainLayer->addChildAtPosition(m_eventLabel, Anchor::Center, ccp(0, 2));
+
+        auto hint = CCLabelBMFont::create("Press the panel key again to close", "chatFont.fnt");
+        hint->setScale(.6f);
+        hint->setOpacity(160);
+        m_mainLayer->addChildAtPosition(hint, Anchor::Center, ccp(0, -28));
+
+        auto nextSpr = ButtonSprite::create("Next", "goldFont.fnt", "GJ_button_01.png", .8f);
+        nextSpr->setScale(.85f);
+        auto nextBtn = CCMenuItemSpriteExtra::create(nextSpr, this, menu_selector(BufferPanel::onNext));
+        m_buttonMenu->addChildAtPosition(nextBtn, Anchor::Bottom, ccp(-52, 28));
+
+        auto closeSpr = ButtonSprite::create("Close", "goldFont.fnt", "GJ_button_01.png", .8f);
+        closeSpr->setScale(.85f);
+        auto closeBtn = CCMenuItemSpriteExtra::create(closeSpr, this, menu_selector(BufferPanel::onClose));
+        m_buttonMenu->addChildAtPosition(closeBtn, Anchor::Bottom, ccp(42, 28));
+
+        this->schedule(schedule_selector(BufferPanel::refresh), 0.2f);
+        refresh(0.f);
+        return true;
+    }
+
+    void refresh(float) {
+        m_delayLabel->setString(fmt::format("Max delay: {}", windowText()).c_str());
+        if (buf.lastSavedDelay > 0) {
+            long long ago = std::max<long long>(0, static_cast<long long>(tickCount) - buf.lastSavedTick);
+            m_lastLabel->setString(fmt::format("Last SAVED: {} tick(s), {} tick(s) ago", buf.lastSavedDelay, ago).c_str());
+        }
+        else {
+            m_lastLabel->setString("No SAVED yet");
+        }
+        m_eventLabel->setString(lastEvent.substr(0, 70).c_str());
+    }
+
+    void onNext(CCObject*) {
+        cycleWindow();
+        refresh(0.f);
+    }
+
+    void onClose(CCObject* sender) override {
+        this->unschedule(schedule_selector(BufferPanel::refresh));
+        if (s_open == this) {
+            s_open = nullptr;
+        }
+        Popup::onClose(sender);
+    }
+};
+
+// Opens the panel, or closes it when it is already open.
+void togglePanel() {
+    if (BufferPanel::s_open) {
+        BufferPanel::s_open->onClose(nullptr);
+        return;
+    }
+    auto* panel = BufferPanel::create();
+    if (!panel) {
+        return;
+    }
+    BufferPanel::s_open = panel;
+    panel->show();
 }
 
-// Window key (setting "cycle-key", F4 by default).
+$on_mod(Loaded) {
+    readSettings();
+    log::info("Mod made by Sodernos");
+    note("loaded v1.5.0, window {}", windowText());
+}
+
+// Panel key (setting "cycle-key", F4 by default).
 $execute {
     listenForKeybindSettingPresses("cycle-key", [](Keybind const&, bool down, bool repeat, double) {
         if (down && !repeat) {
-            cycleWindow();
+            togglePanel();
         }
     });
 }
