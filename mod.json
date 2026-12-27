@@ -1,13 +1,13 @@
 {
 	"geode": "5.11.2",
 	"gd": {
-		"win": "2.2081"
+		"win": "2.209"
 	},
-	"version": "v1.4.1",
+	"version": "v1.5.0",
 	"id": "sodernos.monster-repeat-buffer",
 	"name": "Predictive Input Buffer",
 	"developer": "sodernos",
-	"description": "Predictive input buffer: a ghost simulates your click ahead and delays it if clicking now would kill you. Live console, F4 window key, repeat on orbs while held.",
+	"description": "Predictive input buffer with a settings panel (F4 by default).",
 	"settings": {
 		"enabled": {
 			"type": "bool",
@@ -32,8 +32,8 @@
 		},
 		"cycle-key": {
 			"type": "keybind",
-			"name": "Key: cycle window",
-			"description": "In a level, cycles the max delay: 1, 2, 4, 8, 16 ticks, CUSTOM, then OFF, then back to 1.",
+			"name": "Key: open panel",
+			"description": "Opens the Predictive Input Buffer panel: max delay, last SAVED, and a Next button. Press again to close.",
 			"default": "F4",
 			"category": "gameplay"
 		},
@@ -70,12 +70,6 @@
 			"name": "Checkpoint ghost copy (experimental)",
 			"description": "Copies your player into the ghost with GD checkpoint data. Experimental: broke predictions in testing, leave it off.",
 			"default": false
-		},
-		"console": {
-			"type": "bool",
-			"name": "Live console",
-			"description": "Opens a console window showing window changes and SAVED clicks (with how many ticks they were delayed). Needs a restart.",
-			"default": true
 		}
 	}
 }
