@@ -1,7 +1,7 @@
 {
-	"geode": "5.11.2",
+	"geode": "6.2.0",
 	"gd": {
-		"win": "2.209"
+		"win": "2.2091"
 	},
 	"version": "v1.5.0",
 	"id": "sodernos.monster-repeat-buffer",
