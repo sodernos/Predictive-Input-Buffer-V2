@@ -574,6 +574,13 @@ namespace {
 
         readSettings();
         buf.isPlayer1 = isPlayer1;
+        // Create the ghost players on demand: the PlayLayer::init hook may not run on
+        // this GD version, and without ghosts every click passes unchecked.
+        if (!buf.ghost1 || !buf.ghost2) {
+            dropGhosts();
+            buf.ghost1 = makeGhost(layer);
+            buf.ghost2 = makeGhost(layer);
+        }
         buf.realInput = down;
         bool cpsPause = overCps(down);
         if (!buf.enabled) {
