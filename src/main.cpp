@@ -146,6 +146,9 @@ namespace {
         bool wasRing1 = false;
         bool wasRing2 = false;
 
+        int clicks = 0;        // diagnostic: clicks seen by the handleButton hook
+        int intercepts = 0;    // diagnostic: calls to intercept()
+        int ghostsReady = 0;   // diagnostic: ghost players created
         std::unordered_set<GameObject*> simUsed;
         std::vector<ObjSnapshot> snapshots;
     } buf;
@@ -262,6 +265,7 @@ namespace {
         }
         auto* ghost = PlayerObject::create(1, 1, layer, buf.ghostLayer, true);
         ghost->retain();
+        ++buf.ghostsReady;
         ghost->setPosition(CCPoint(0.f, 105.f));
         ghost->setVisible(false);
         buf.ghostLayer->addChild(ghost);
@@ -556,6 +560,7 @@ namespace {
 
     // Real input from the player. Returns true if it is held back (delayed).
     bool intercept(GJBaseGameLayer* self, bool down, bool isPlayer1) {
+        ++buf.intercepts;
         auto* layer = GameManager::get()->m_playLayer;
         if (!layer) {
             return false;
@@ -854,6 +859,7 @@ public:
     CCLabelBMFont* m_delayLabel = nullptr;
     CCLabelBMFont* m_lastLabel = nullptr;
     CCLabelBMFont* m_eventLabel = nullptr;
+    CCLabelBMFont* m_diagLabel = nullptr;
 
     static BufferPanel* create() {
         auto ret = new BufferPanel();
@@ -883,6 +889,11 @@ public:
         m_eventLabel->setScale(.7f);
         m_eventLabel->setColor({ 255, 220, 120 });
         m_mainLayer->addChildAtPosition(m_eventLabel, Anchor::Center, ccp(0, 2));
+
+        m_diagLabel = CCLabelBMFont::create("", "chatFont.fnt");
+        m_diagLabel->setScale(.6f);
+        m_diagLabel->setColor({ 150, 220, 255 });
+        m_mainLayer->addChildAtPosition(m_diagLabel, Anchor::Center, ccp(0, -44));
 
         auto hint = CCLabelBMFont::create("Press the panel key again to close", "chatFont.fnt");
         hint->setScale(.6f);
@@ -914,6 +925,7 @@ public:
             m_lastLabel->setString("No SAVED yet");
         }
         m_eventLabel->setString(lastEvent.substr(0, 70).c_str());
+        m_diagLabel->setString(fmt::format("diag: clicks {}  intercepts {}  ghosts {}", buf.clicks, buf.intercepts, buf.ghostsReady).c_str());
     }
 
     void onNext(CCObject*) {
@@ -1190,6 +1202,9 @@ class $modify(BufBaseGameLayer, GJBaseGameLayer) {
 
     void handleButton(bool down, int button, bool isPlayer1) {
         if (!buf.simulating && button == 1 && !buf.injecting) {
+            if (down) {
+                ++buf.clicks;
+            }
             recordRealInput(down);
             if (intercept(this, down, isPlayer1)) {
                 return;
